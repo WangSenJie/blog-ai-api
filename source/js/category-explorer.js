@@ -108,7 +108,7 @@
     return state.topLevelNodes.map(node => `
       <button class="category-explorer__picker${node.key === state.selectedKey ? ' is-active' : ''}"
               type="button" data-category-key="${escapeHtml(node.key)}">
-        <span>${escapeHtml(node.name)}</span>
+        <span>${escapeHtml(node.name.replace(/^从零开始——AI应用开发$/, "AI 应用开发"))}</span>
         <em>${node.total}</em>
       </button>
     `).join('');
@@ -189,12 +189,12 @@
     state.selectedKey = initialNode.key;
     state.openKeys = new Set([initialNode.key]);
     state.topLevelNodes = roots;
-    if (title) title.textContent = `共 ${state.topLevelNodes.length} 个大类，点击左侧展开知识路径`;
+    if (title) title.textContent = `共 ${state.topLevelNodes.length} 个大类`;
 
     container.innerHTML = `
       <section class="category-explorer" aria-label="分类导航">
         <aside class="category-explorer__catalog" aria-label="全部分类">
-          <div class="category-explorer__catalog-label">TOP-LEVEL CATEGORIES</div>
+          <div class="category-explorer__catalog-label">全部分类</div>
           <div class="category-explorer__picker-list">
             ${renderPicker()}
           </div>

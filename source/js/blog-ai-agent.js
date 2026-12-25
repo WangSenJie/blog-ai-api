@@ -922,7 +922,7 @@
 
   function getCurrentContext() {
     const metaDescription = document.querySelector('meta[name="description"]');
-    const pageTitle = document.querySelector('.post-title') || document.querySelector('.site-title');
+    const pageTitle = document.querySelector('#home-title, main h1') || document.querySelector('.site-title');
     const canonical = document.querySelector('link[rel="canonical"]');
 
     return {
@@ -1835,13 +1835,16 @@
   function createUi(root) {
     root.innerHTML = `
       <button class="blog-ai-agent__toggle" type="button" aria-expanded="false" aria-controls="blog-ai-agent-panel">
-        向导
+        <svg width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" fill="none" aria-hidden="true">
+          <path d="M10.5 4c1.5 6.8 2.5 7.8 9 9-6.5 1.2-7.5 2.2-9 9-1.3-6.8-2.3-7.8-9-9 6.7-1.2 7.7-2.2 9-9Z"/><path d="M19 1v7M15.5 4.5h7"/>
+        </svg>
+        <span>站内向导</span>
       </button>
       <section class="blog-ai-agent__panel" id="blog-ai-agent-panel" aria-label="博客向导">
         <header class="blog-ai-agent__header">
           <div>
             <h3>站内向导</h3>
-            <p>向导会先翻翻站内资料帮你找答案，慢一点点，但会认真找哦。</p>
+            <p>按笔记内容回答，附原文出处。</p>
           </div>
           <div class="blog-ai-agent__header-actions">
             <button class="blog-ai-agent__new-conversation" type="button" aria-label="开始新对话并保留长期记忆" title="新建线程，保留长期记忆">新对话</button>
@@ -1881,7 +1884,16 @@
     };
 
     state.elements.toggle.addEventListener('click', () => togglePanel());
-    state.elements.close.addEventListener('click', () => togglePanel(false));
+    state.elements.close.addEventListener('click', () => {
+      togglePanel(false);
+      state.elements.toggle.focus();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && state.elements.panel.classList.contains('is-open')) state.elements.close.click();
+    });
+    document.addEventListener('click', event => {
+      if (!root.contains(event.target) && state.elements.panel.classList.contains('is-open')) togglePanel(false);
+    });
     state.elements.newConversation.addEventListener('click', () => {
       resetConversation();
     });

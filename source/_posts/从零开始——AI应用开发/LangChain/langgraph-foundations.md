@@ -691,7 +691,7 @@ react_graph = builder.compile()
 display(Image(react_graph.get_graph(xray=True).draw_mermaid_png()))
 ```
 
-![agent](/Users/wangsenjie/Sites/blog/source/_posts/从零开始——AI应用开发/LangChain/langgraph-foundations/Agent.png)
+![agent](Agent.png)
 
 ### 4.6 执行
 

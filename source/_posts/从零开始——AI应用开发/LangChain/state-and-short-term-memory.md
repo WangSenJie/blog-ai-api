@@ -14,7 +14,7 @@ mathjax: false
 
 再上一章, 我们已经构造了一个简单的 Agent, 实现了 `act` `observe` `reason` `memory`
 
-> [LangGraph Foundations](langgraph-foundations.md)
+> [LangGraph Foundations](/2026/07/03/langgraph-foundations/)
 
 在这一章, 我们将进一步去理解 `State` 和 `Memory`.
 
@@ -214,7 +214,7 @@ except ValidationError as e:
 
 ## 2. State Reducers
 
-在 [LangGraph Foundations](langgraph-foundations.md) 中我们以及知道: 对于一个没有 `Reducer` 的 LanGraph, 默认新的 State 会覆盖旧的 State. 
+在 [LangGraph Foundations](/2026/07/03/langgraph-foundations/) 中我们已经看到，如果字段没有配置 `Reducer`，新值默认会覆盖旧值。
 
 事实上还有另一个问题: 多分支同时更新同一字段. 先构建一个分支图:
 

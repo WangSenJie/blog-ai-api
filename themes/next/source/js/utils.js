@@ -244,7 +244,7 @@ NexT.utils = {
           targets  : document.scrollingElement,
           duration : 500,
           easing   : 'linear',
-          scrollTop: offset + 10
+          scrollTop: Math.max(0, offset - document.querySelector('.header').offsetHeight - 16)
         });
       });
       return target;
@@ -272,43 +272,16 @@ NexT.utils = {
       });
     }
 
-    function findIndex(entries) {
-      let index = 0;
-      let entry = entries[index];
-      if (entry.boundingClientRect.top > 0) {
-        index = sections.indexOf(entry.target);
-        return index === 0 ? 0 : index - 1;
-      }
-      for (; index < entries.length; index++) {
-        if (entries[index].boundingClientRect.top <= 0) {
-          entry = entries[index];
-        } else {
-          return sections.indexOf(entry.target);
-        }
-      }
-      return sections.indexOf(entry.target);
-    }
-
-    function createIntersectionObserver(marginTop) {
-      marginTop = Math.floor(marginTop + 10000);
-      let intersectionObserver = new IntersectionObserver((entries, observe) => {
-        let scrollHeight = document.documentElement.scrollHeight + 100;
-        if (scrollHeight > marginTop) {
-          observe.disconnect();
-          createIntersectionObserver(scrollHeight);
-          return;
-        }
-        let index = findIndex(entries);
-        activateNavByIndex(navItems[index]);
-      }, {
-        rootMargin: marginTop + 'px 0px -100% 0px',
-        threshold : 0
-      });
-      sections.forEach(element => {
-        element && intersectionObserver.observe(element);
-      });
-    }
-    createIntersectionObserver(document.documentElement.scrollHeight);
+    if (!sections.length) return;
+    const header = document.querySelector('.header');
+    const updateCurrentHeading = () => {
+      const threshold = header.offsetHeight + 18;
+      const index = sections.findLastIndex(section => section && section.getBoundingClientRect().top <= threshold);
+      activateNavByIndex(navItems[Math.max(0, index)]);
+    };
+    updateCurrentHeading();
+    window.addEventListener('scroll', updateCurrentHeading, { passive: true });
+    window.addEventListener('resize', updateCurrentHeading);
   },
 
   hasMobileUA: function() {
@@ -326,7 +299,7 @@ NexT.utils = {
   },
 
   isDesktop: function() {
-    return !this.isTablet() && !this.isMobile();
+    return window.matchMedia('(min-width: 992px)').matches;
   },
 
   supportsPDFs: function() {

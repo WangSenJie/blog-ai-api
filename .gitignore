@@ -8,3 +8,7 @@ public/
 _multiconfig.yml
 docs
 data/embedding-build-report.json
+
+# Local author credentials and deployment metadata
+.journal/
+.vercel/

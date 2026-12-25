@@ -19,6 +19,7 @@
 
     {{ partial('_partials/widgets.swig', {}, {cache: theme.cache.enable}) }}
 
+    {% block banner %}{% endblock %}
     <main class="main">
       <div class="main-inner">
         <div class="content-wrap">

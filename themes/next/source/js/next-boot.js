@@ -8,20 +8,21 @@ NexT.boot.registerEvents = function() {
   NexT.utils.registerCanIUseTag();
 
   // Mobile top menu bar.
-  document.querySelector('.site-nav-toggle .toggle').addEventListener('click', () => {
-    event.currentTarget.classList.toggle('toggle-close');
-    var siteNav = document.querySelector('.site-nav');
-    var animateAction = siteNav.classList.contains('site-nav-on') ? 'slideUp' : 'slideDown';
-
-    if (typeof Velocity === 'function') {
-      Velocity(siteNav, animateAction, {
-        duration: 200,
-        complete: function() {
-          siteNav.classList.toggle('site-nav-on');
-        }
-      });
-    } else {
-      siteNav.classList.toggle('site-nav-on');
+  const toggle = document.querySelector('.site-nav-toggle .toggle');
+  const nav = document.querySelector('.site-nav');
+  const setMenu = open => {
+    toggle.setAttribute('aria-expanded', String(open));
+    toggle.classList.toggle('toggle-close', open);
+    nav.classList.toggle('site-nav-on', open);
+  };
+  toggle.addEventListener('click', () => setMenu(!nav.classList.contains('site-nav-on')));
+  document.addEventListener('click', event => {
+    if (!toggle.contains(event.target) && nav.classList.contains('site-nav-on')) setMenu(false);
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && nav.classList.contains('site-nav-on')) {
+      setMenu(false);
+      toggle.focus();
     }
   });
 

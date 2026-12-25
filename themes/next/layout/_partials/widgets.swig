@@ -1,8 +1,8 @@
 {%- if theme.back2top.enable and not theme.back2top.sidebar %}
-  <div class="back-to-top">
+  <button class="back-to-top" type="button" aria-label="返回顶部">
     <i class="fa fa-arrow-up"></i>
     <span>0%</span>
-  </div>
+  </button>
 {%- endif %}
 {%- if theme.reading_progress.enable %}
   <div class="reading-progress-bar"></div>

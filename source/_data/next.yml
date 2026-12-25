@@ -6,10 +6,11 @@ custom_file_path:
 
 menu:
   home: / || fa fa-home
-  about: /about/ || fa fa-user
-  tags: /tags/ || fa fa-tags
+  随记: /journal/ || fa fa-feather-alt
   categories: /categories/ || fa fa-th
   archives: /archives/ || fa fa-archive
+  tags: /tags/ || fa fa-tags
+  about: /about/ || fa fa-user
   RSS: /subscribe/ || fa fa-rss
 
 social:
@@ -75,3 +76,12 @@ math:
 pdf:
   enable: true
   height: 960px
+
+menu_settings:
+  icons: false
+
+motion:
+  enable: false
+
+sidebar:
+  width: 270

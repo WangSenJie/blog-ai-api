@@ -9,6 +9,7 @@
 ## 功能
 
 - Markdown 写作、分类、标签、归档、站内搜索与 RSS。
+- [随记](https://wangsenjie.github.io/journal/) 可按日常和想法筛选，作者可以在网页里直接发布、编辑和删除。
 - MathJax 数学公式渲染。
 - PDF 文章内嵌预览。
 - Vercel RAG API 服务端优先检索；浏览器 BM25 仅在 API 不可用时降级。
@@ -50,6 +51,24 @@ npm run server
 | `npm run eval:phase7` | 运行阶段 7 Chunk v2、Hybrid 与降级验收评测。 |
 | `npm run build:embeddings` | 显式构建托管 Embedding 并在完整成功后同步 API 语料。 |
 | `npm run deploy` | 部署 `public/` 到 GitHub Pages。 |
+
+## 在线写随记
+
+打开 `/journal/`，点「作者登录」，输入单独保存的写作密钥。点「写随记」，选择日常或想法，输入最多 3000 个字符并点「公开发布」。随记按发布时间倒序展示，保留换行，只渲染纯文本。每次发布立即公开，无需重新部署。它们独立于 Hexo 文章，不进入文章搜索、AI 语料、归档或 RSS。
+
+写作密钥请保存在密码管理器中。页面只在内存中持有临时会话，刷新后需要重新登录。会话最长 8 小时，点「退出」会撤销当前会话。草稿不会同步到服务器。
+
+### 服务配置与维护
+
+- `blog-ai-api/api/journal.js` 提供公开的 GET 列表及带鉴权的 POST 写入。沿用站点的 `ALLOWED_ORIGIN` 或 `ALLOWED_ORIGINS`。在 Vercel Production 配置敏感变量 `JOURNAL_KEY_SHA256`，只填写写作密钥的 SHA-256 小写十六进制摘要。
+- 数据存入 `JOURNAL_REDIS_URL` 指定的 Redis，Production 也可以沿用 `REDIS_URL`。独立键前缀为 `journal:{v1}:`，正文和时间索引不设置过期时间。请为数据库安排持久化与定期备份，Git 和静态站点不包含随记。删除操作没有回收站。
+- 如需轮换密钥，在本地运行下方命令。将新生成的文件内容保存到密码管理器，将终端输出的摘要更新到生产变量并重新部署 API。旧会话随新配置失效。不要把密钥、数据库地址或含凭据的文件提交到 Git。
+
+```bash
+node -e "const c=require('node:crypto'),fs=require('node:fs'),k=c.randomBytes(32).toString('base64url'); fs.mkdirSync('.journal',{recursive:true,mode:0o700}); fs.writeFileSync('.journal/author-key-'+Date.now()+'.txt', k,{flag:'wx',mode:0o600}); console.log(c.createHash('sha256').update(k).digest('hex'))"
+```
+
+本地测试使用临时密钥和专用的 `JOURNAL_REDIS_URL`。在 Vercel Preview 或 Development 还需要显式设置匹配的 `JOURNAL_ENVIRONMENT_SCOPE`。运行 `node --test blog-ai-api/test/journal.test.js` 可检查鉴权，另设 `JOURNAL_TEST_SOCKET` 指向一次性空 Redis 的 Unix 套接字可覆盖完整读写测试。
 
 ## 写文章
 

@@ -50,7 +50,7 @@ document.addEventListener('click', async event => {
   }
 });
 </script>
-<div id="blog-ai-agent-root"></div>
+
 <script>
 window.__BLOG_AI_CONFIG__ = window.__BLOG_AI_CONFIG__ || {
   apiBaseUrl: 'https://blog-ai-api.vercel.app',

@@ -1,7 +1,7 @@
 ---
 title: Hermes-Agent
 date: 2026-07-30
-description: Hermes Agent 工作流
+description: 从初始化 Agent、构造 TurnContext 到组装系统提示词，跟踪一次完整的模型请求。
 categories:
   - 从零开始——AI应用开发
   - Hermes
