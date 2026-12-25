@@ -5,6 +5,7 @@
   const login = $('#journal-login');
   const logout = $('#journal-logout');
   const compose = $('#journal-new');
+  const backup = $('#journal-export');
   const auth = $('#journal-auth');
   const password = $('#journal-key');
   const editor = $('#journal-editor');
@@ -70,7 +71,7 @@
   function session(value) {
     token = value;
     login.hidden = !!value;
-    logout.hidden = compose.hidden = !value;
+    backup.hidden = logout.hidden = compose.hidden = !value;
     feed.querySelectorAll('.journal-actions').forEach(group => { group.hidden = !value; });
   }
 
@@ -250,6 +251,35 @@
   };
 
   compose.onclick = () => openEditor();
+  backup.onclick = async () => {
+    backup.disabled = true;
+    notice.textContent = '正在整理全部随记…';
+    try {
+      const items = [];
+      let next = null;
+      do {
+        const page = await request(next ? '?before=' + encodeURIComponent(next) : '');
+        items.push(...page.items);
+        next = page.next;
+      } while (next);
+      if (!items.length) {
+        notice.textContent = '还没有可导出的随记。';
+        return;
+      }
+      const exportedAt = new Date().toISOString();
+      const file = new Blob([JSON.stringify({ exportedAt, items }, null, 2)], { type: 'application/json' });
+      const link = document.createElement('a');
+      link.download = 'journal-' + exportedAt.slice(0, 10) + '.json';
+      link.href = URL.createObjectURL(file);
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      notice.textContent = '已生成 ' + items.length + ' 条随记的备份。';
+    } catch (error) {
+      notice.textContent = error.message;
+    } finally {
+      backup.disabled = false;
+    }
+  };
   more.onclick = () => load(cursor);
   for (const button of filters.children) button.onclick = () => select(button.dataset.kind);
   session('');

@@ -8,6 +8,7 @@
     <h1>随记</h1>
     <div class="journal-actions">
       <button id="journal-login" hidden>作者登录</button>
+      <button id="journal-export" aria-label="导出全部随记" hidden>导出</button>
       <button id="journal-logout" hidden>退出</button>
       <button id="journal-new" class="journal-primary" hidden>写随记</button>
     </div>

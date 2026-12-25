@@ -10,7 +10,7 @@ const { journalStore } = require('../lib/journal-store');
 const key = randomBytes(32).toString('base64url');
 const origin = 'https://wangsenjie.github.io';
 const env = {
-  VERCEL_ENV: 'production', REDIS_URL: 'test',
+  VERCEL_ENV: 'production', JOURNAL_REDIS_URL: 'test',
   JOURNAL_KEY_SHA256: createHash('sha256').update(key).digest('hex')
 };
 
@@ -33,7 +33,7 @@ function api(handler) {
 }
 
 test('journal rejects missing settings, preview production reuse, cross-origin writes and bad inputs', async () => {
-  for (const settings of [{}, { ...env, VERCEL_ENV: 'preview' }, { ...env, REDIS_URL: '' }]) {
+  for (const settings of [{}, { ...env, VERCEL_ENV: 'preview' }, { ...env, JOURNAL_REDIS_URL: '', REDIS_URL: 'other' }]) {
     const read = api(createJournalHandler(settings));
     assert.equal((await read()).data.error, 'unconfigured');
   }
@@ -83,8 +83,9 @@ test('Redis journal paging, idempotency, reclassification, stale edits and delet
   assert.deepEqual(await store.page('all', '', 1), { items: [], next: null });
   const send = api(createJournalHandler(env, async () => store));
   const { data: { token } } = await send({ action: 'login', key });
+  const batch = randomBytes(15).toString('hex');
   const publish = i => send({
-    action: 'publish', kind: 'life', text: '  日常 ' + i + '  ', requestId: i.toString(16).padStart(32, '0')
+    action: 'publish', kind: 'life', text: '  日常 ' + i + '  ', requestId: batch + i.toString(16).padStart(2, '0')
   }, token);
   for (let i = 0; i < 21; i++) assert.equal((await publish(i)).status, 201);
   const first = (await send()).data;

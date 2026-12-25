@@ -61,7 +61,7 @@ npm run server
 ### 服务配置与维护
 
 - `blog-ai-api/api/journal.js` 提供公开的 GET 列表及带鉴权的 POST 写入。沿用站点的 `ALLOWED_ORIGIN` 或 `ALLOWED_ORIGINS`。在 Vercel Production 配置敏感变量 `JOURNAL_KEY_SHA256`，只填写写作密钥的 SHA-256 小写十六进制摘要。
-- 数据存入 `JOURNAL_REDIS_URL` 指定的 Redis，Production 也可以沿用 `REDIS_URL`。独立键前缀为 `journal:{v1}:`，正文和时间索引不设置过期时间。请为数据库安排持久化与定期备份，Git 和静态站点不包含随记。删除操作没有回收站。
+- 数据存入 `JOURNAL_REDIS_URL` 指定的专用 Redis。键前缀为 `journal:{v1}:`，正文和时间索引不设置过期时间。登录后点击「导出」可下载全部随记的 JSON 备份。请定期备份，Git 和静态站点不包含随记。删除操作没有回收站。
 - 如需轮换密钥，在本地运行下方命令。将新生成的文件内容保存到密码管理器，将终端输出的摘要更新到生产变量并重新部署 API。旧会话随新配置失效。不要把密钥、数据库地址或含凭据的文件提交到 Git。
 
 ```bash

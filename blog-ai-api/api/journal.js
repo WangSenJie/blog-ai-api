@@ -30,7 +30,7 @@ function createJournalHandler(env = process.env, connect = connectJournal) {
   const origins = (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || 'https://wangsenjie.github.io')
     .split(',').map(value => value.trim()).filter(Boolean);
   if (!env.VERCEL_ENV) origins.push('http://localhost:4000', 'http://127.0.0.1:4000');
-  const url = (env.JOURNAL_REDIS_URL || (production && env.REDIS_URL) || '').trim();
+  const url = (env.JOURNAL_REDIS_URL || '').trim();
   const keyHash = (env.JOURNAL_KEY_SHA256 || '').trim();
   const configured = url && /^[a-f0-9]{64}$/.test(keyHash) &&
     (!env.VERCEL_ENV || production || env.JOURNAL_ENVIRONMENT_SCOPE === env.VERCEL_ENV);
