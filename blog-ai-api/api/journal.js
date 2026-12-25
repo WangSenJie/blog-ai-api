@@ -10,12 +10,27 @@ const digest = text => createHash('sha256').update(text).digest('hex');
 const kinds = ['life', 'thought'];
 const maxBody = 24 * 1024;
 
+// Only fixed categories reach runtime logs. Provider errors may contain credentials.
+function failureType(error) {
+  const code = error?.code;
+  if (['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ERR_INVALID_URL'].includes(code)) return code;
+  const message = String(error?.message || '');
+  if (/wrongpass|noauth|auth failed/i.test(message)) return 'authentication';
+  if (/noperm|denied/i.test(message)) return 'permission';
+  if (/script|command|syntax/i.test(message)) return 'command';
+  if (/timeout/i.test(message)) return 'timeout';
+  if (/socket|connection/i.test(message)) return 'connection';
+  if (/certificate|ssl|tls/i.test(message)) return 'tls';
+  if (/quota|limit|out of memory/i.test(message)) return 'capacity';
+  return error instanceof TypeError ? 'type' : 'unknown';
+}
+
 function createJournalHandler(env = process.env, connect = connectJournal) {
   const production = env.VERCEL_ENV === 'production';
   const origins = (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || 'https://wangsenjie.github.io')
     .split(',').map(value => value.trim()).filter(Boolean);
   if (!env.VERCEL_ENV) origins.push('http://localhost:4000', 'http://127.0.0.1:4000');
-  const url = env.JOURNAL_REDIS_URL || (production && env.REDIS_URL);
+  const url = (env.JOURNAL_REDIS_URL || (production && env.REDIS_URL) || '').trim();
   const keyHash = (env.JOURNAL_KEY_SHA256 || '').trim();
   const configured = url && /^[a-f0-9]{64}$/.test(keyHash) &&
     (!env.VERCEL_ENV || production || env.JOURNAL_ENVIRONMENT_SCOPE === env.VERCEL_ENV);
@@ -101,7 +116,8 @@ function createJournalHandler(env = process.env, connect = connectJournal) {
       if (result === 'missing') return fail(404, result);
       if (result === 'conflict') return fail(409, result);
       return send(creating ? 201 : 200, result === 'deleted' ? { ok: true } : { item: result });
-    } catch {
+    } catch (error) {
+      if (production) console.error('journal.unavailable', failureType(error));
       return fail(503, 'unavailable');
     }
   };
