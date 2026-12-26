@@ -1067,143 +1067,11 @@ body
   .category-all
     margin-top 26px
 
-  .category-all > .category-list
-    display grid
-    gap 20px
-    grid-template-columns repeat(2, minmax(0, 1fr))
-
-    +mobile()
-      gap 16px
-      grid-template-columns 1fr
-
-  .category-all > .category-list > .category-list-item
-    background linear-gradient(180deg, rgba(255, 255, 255, .28), rgba(241, 246, 249, .18))
-    border 1px solid rgba(255, 255, 255, .36)
-    border-radius 8px
-    box-shadow 0 20px 40px rgba(15, 23, 42, .08)
-    backdrop-filter blur(20px)
-    margin 0
-    padding 20px 22px 18px
-    position relative
-    transition border-color .22s ease, box-shadow .22s ease, transform .22s ease
-
-    &::before
-      background linear-gradient(180deg, #1aa6a8, rgba(26, 166, 168, 0))
-      border-radius 999px
-      content ''
-      height 52px
-      left 22px
-      position absolute
-      top 18px
-      width 3px
-
-    &:hover
-      border-color rgba(26, 166, 168, .32)
-      box-shadow 0 28px 52px rgba(15, 23, 42, .1)
-      transform translateY(-3px)
-
-  .category-all > .category-list > .category-list-item > .category-list-link
-    color #49565d
-    display inline-block
-    font-family "Iowan Old Style", "Palatino Linotype", "Noto Serif SC", "Source Han Serif SC", serif
-    font-size 1.34rem
-    font-weight 600
-    letter-spacing .02em
-    margin-left 14px
-    padding-right 10px
-
-  .category-list
-    list-style none
-    margin 0
-    padding 0
-
-  .category-list-item
-    margin 10px 0
-    position relative
-
-  .category-list-link
-    border-bottom none
-    color #1f2937
-    transition color .2s ease
-
-    &:hover
-      color #178f92
-
-  .category-list-count
-    align-items center
-    background rgba(255, 255, 255, .2)
-    border 1px solid rgba(255, 255, 255, .28)
-    border-radius 999px
-    color #475569
-    display inline-flex
-    font-size .78rem
-    font-weight 700
-    justify-content center
-    line-height 1
-    margin-left 8px
-    min-width 32px
-    padding 6px 9px
-    vertical-align middle
-
-    &::before
-      content none
-
-    &::after
-      content none
-
-  .category-list-child
-    border-left 1px solid rgba(194, 206, 219, .62)
-    margin-left 18px
-    margin-top 14px
-    padding-left 18px
-
-  .category-list-child > .category-list-item
-    margin 12px 0
-    padding-left 14px
-
-    &::before
-      background linear-gradient(135deg, #1aa6a8, #1f2a44)
-      border-radius 50%
-      box-shadow 0 0 0 5px rgba(169, 199, 221, .14)
-      content ''
-      height 7px
-      left -22px
-      position absolute
-      top .72em
-      width 7px
-
-  .category-list-child .category-list-link
-    font-size .98rem
-    font-weight 600
-
-  .category-list-child .category-list-child
-    border-left-color rgba(214, 220, 228, .86)
-    margin-left 12px
-    padding-left 16px
-
-  .category-list-child .category-list-child .category-list-link
-    color #475569
-    font-size .92rem
-    font-weight 500
-
   +mobile()
-    &::before
-      font-size .68rem
-      right 0
-      top -18px
-
     .category-all-title
       display flex
       justify-content center
       width 100%
-
-    .category-all > .category-list > .category-list-item
-      border-radius 8px
-      padding 18px 18px 16px
-
-    .category-all > .category-list > .category-list-item > .category-list-link
-      font-size 1.18rem
-      margin-left 12px
 
 .category-explorer
   border-top 1px solid rgba(126, 174, 207, .24)
@@ -1275,7 +1143,6 @@ body
       color #178f92
 
 .category-explorer__detail
-  animation category-detail-in .32s ease both
   padding 28px 0 30px 42px
 
 .category-explorer__detail-heading
@@ -1307,8 +1174,12 @@ body
   margin 0
   padding 0
 
-.category-explorer__tree--root
-  animation category-tree-in .4s ease both
+@media (prefers-reduced-motion: no-preference)
+  .category-explorer.has-selection
+    .category-explorer__detail
+      animation category-detail-in .32s ease both
+    .category-explorer__tree--root
+      animation category-tree-in .4s ease both
 
 .category-explorer__branch
   position relative

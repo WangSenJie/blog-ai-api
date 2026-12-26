@@ -45,14 +45,7 @@
             </div>
           </div>
         {% elif page.type === 'categories' %}
-          <div class="category-all-page">
-            <div class="category-all-title">
-              {{ _p('counter.categories', site.categories.length) }}
-            </div>
-            <div class="category-all">
-              {{ list_categories() }}
-            </div>
-          </div>
+          {% include '_partials/page/category-explorer.swig' %}
         {% elif page.type === 'schedule' %}
           <div class="event-list">
           </div>

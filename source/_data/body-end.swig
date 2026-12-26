@@ -95,4 +95,4 @@ window.__BLOG_AI_CONFIG__ = window.__BLOG_AI_CONFIG__ || {
   };
 })();
 </script>
-{% if page.type == 'categories' %}<script src="/js/category-explorer.js"></script>{% endif %}
+{% if page.type == 'categories' %}<script async src="/js/category-explorer.js"></script>{% endif %}
