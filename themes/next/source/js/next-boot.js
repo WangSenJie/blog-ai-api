@@ -6,6 +6,17 @@ NexT.boot.registerEvents = function() {
 
   NexT.utils.registerScrollPercent();
   NexT.utils.registerCanIUseTag();
+  const avatar = document.querySelector('[data-avatar]');
+  if (avatar) {
+    const reveal = () => {
+      if (!avatar.getClientRects().length || avatar.closest('.sidebar:not(.sidebar-active)')) return;
+      avatar.src = avatar.dataset.avatar;
+      observer.disconnect();
+    };
+    const observer = new MutationObserver(reveal);
+    observer.observe(avatar.closest('.sidebar') || avatar.parentNode, { attributes: true, subtree: true, attributeFilter: ['class'] });
+    reveal();
+  }
 
   // Mobile top menu bar.
   const toggle = document.querySelector('.site-nav-toggle .toggle');

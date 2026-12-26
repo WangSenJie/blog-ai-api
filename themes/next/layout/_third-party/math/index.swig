@@ -1,7 +1,7 @@
 {%- if theme.math.mathjax.enable or theme.math.katex.enable %}
   {%- set list_has_math = false %}
 
-  {%- if theme.math.per_page and page.posts %}
+  {%- if theme.math.per_page and page.posts and not is_home() %}
     {%- for post in page.posts.toArray() %}
       {%- if post.mathjax and not list_has_math %}
         {%- set list_has_math = true %}

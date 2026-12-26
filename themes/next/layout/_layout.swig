@@ -1,6 +1,17 @@
 <!DOCTYPE html>
 <html lang="{{ config.language }}">
 <head>
+  {% if page.layout == 'journal' %}
+    <script>
+      window.__journalUrl = 'https://blog-ai-api.vercel.app/api/journal';
+      const earlyRequest = new AbortController();
+      const deadline = setTimeout(() => earlyRequest.abort(), 10000);
+      window.__journalFirstPage = fetch(window.__journalUrl + '?kind=all', {
+        credentials: 'include', redirect: 'error', signal: earlyRequest.signal
+      }).catch(() => null).finally(() => clearTimeout(deadline));
+    </script>
+    <link rel="preload" as="script" href="/js/journal.js">
+  {% endif %}
   {{ partial('_partials/head/head.swig', {}, {cache: theme.cache.enable}) }}
   {% include '_partials/head/head-unique.swig' %}
   {{- next_inject('head') }}

@@ -101,6 +101,10 @@ document.addEventListener('DOMContentLoaded', () => {
   };
   sidebarToggleMotion.init();
 
+  // A journal grows as entries, images and formulas arrive. Let its footer
+  // participate in normal layout even when the first response is still pending.
+  if (document.querySelector('.journal')) return;
+
   function updateFooterPosition() {
     var footer = document.querySelector('.footer');
     var containerHeight = document.querySelector('.header').offsetHeight + document.querySelector('.main').offsetHeight + footer.offsetHeight;
@@ -109,5 +113,5 @@ document.addEventListener('DOMContentLoaded', () => {
 
   updateFooterPosition();
   window.addEventListener('resize', updateFooterPosition);
-  window.addEventListener('scroll', updateFooterPosition);
+  new ResizeObserver(updateFooterPosition).observe(document.querySelector('.main'));
 });

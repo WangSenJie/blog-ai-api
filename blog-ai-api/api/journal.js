@@ -3,12 +3,18 @@
 const { createHash, randomBytes, timingSafeEqual } = require('node:crypto');
 const { contentType, declaredContentLength, sendJson } = require('../lib/http');
 const { connectJournal } = require('../lib/journal-store');
+const { blobStorage, prepareImages, removeImages, saveImages } = require('../lib/journal-images');
 
 const entryId = /^\d{13}-[a-f0-9]{24}$/;
 const tokenFormat = /^[a-zA-Z0-9_-]{43}$/;
 const digest = text => createHash('sha256').update(text).digest('hex');
 const kinds = ['life', 'thought'];
 const maxBody = 24 * 1024;
+const maxMediaBody = 4 * 1024 * 1024;
+const cookieName = '__Host-dmh-journal';
+function setSessionCookie(res, token) {
+  res.setHeader('Set-Cookie', cookieName + '=' + token + '; Path=/; Secure; HttpOnly; SameSite=None; Partitioned; Max-Age=' + (token ? 28800 : 0));
+}
 
 // Only fixed categories reach runtime logs. Provider errors may contain credentials.
 function failureType(error) {
@@ -25,7 +31,7 @@ function failureType(error) {
   return error instanceof TypeError ? 'type' : 'unknown';
 }
 
-function createJournalHandler(env = process.env, connect = connectJournal) {
+function createJournalHandler(env = process.env, connect = connectJournal, media = blobStorage(env)) {
   const production = env.VERCEL_ENV === 'production';
   const origins = (env.ALLOWED_ORIGINS || env.ALLOWED_ORIGIN || 'https://wangsenjie.github.io')
     .split(',').map(value => value.trim()).filter(Boolean);
@@ -43,14 +49,21 @@ function createJournalHandler(env = process.env, connect = connectJournal) {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (origin && !origins.includes(origin)) return fail(403, 'origin');
-    if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
+    if (origin) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
     if (req.method === 'OPTIONS') {
+      res.setHeader('Access-Control-Max-Age', '3600');
       res.statusCode = 204;
       return res.end();
     }
     if (!configured) return fail(503, 'unconfigured');
+    const sessionKey = token => digest(keyHash + ':' + token);
+    const cookie = (req.headers.cookie || '').split(/;\s*/).find(pair => pair.startsWith(cookieName + '='))?.slice(cookieName.length + 1);
+    const remembered = origin && cookie && tokenFormat.test(cookie) ? cookie : '';
     try {
       if (req.method === 'GET') {
         const params = new URL(req.url, 'https://localhost').searchParams;
@@ -58,23 +71,27 @@ function createJournalHandler(env = process.env, connect = connectJournal) {
         const cursor = params.get('before') || '';
         if ((kind !== 'all' && !kinds.includes(kind)) || (cursor && !entryId.test(cursor))) return fail(400, 'query');
         const store = await connect(url);
-        return send(200, await store.page(kind, cursor, 20));
+        const [page, author] = await Promise.all([
+          store.page(kind, cursor, 20),
+          remembered && store.active(sessionKey(remembered))
+        ]);
+        return send(200, { ...page, author: Boolean(author) });
       }
       if (req.method !== 'POST') return fail(405, 'method');
       if (!origin) return fail(403, 'origin');
       if (contentType(req) !== 'application/json') return fail(415, 'type');
-      if (declaredContentLength(req) > maxBody) return fail(413, 'size');
+      if (declaredContentLength(req) > maxMediaBody) return fail(413, 'size');
       let body;
       try {
         const data = typeof req.body === 'string' ? req.body : JSON.stringify(req.body || {});
-        if (Buffer.byteLength(data) > maxBody) return fail(413, 'size');
+        if (Buffer.byteLength(data) > maxMediaBody) return fail(413, 'size');
         body = JSON.parse(data);
+        if (!body?.images && Buffer.byteLength(data) > maxBody) return fail(413, 'size');
       } catch {
         return fail(400, 'body');
       }
       if (!body || typeof body !== 'object' || Array.isArray(body)) return fail(400, 'body');
       const { action, id, version, kind, requestId } = body;
-      const sessionKey = token => digest(keyHash + ':' + token);
       if (action === 'login') {
         const store = await connect(url);
         const peer = req.headers['x-vercel-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
@@ -83,14 +100,18 @@ function createJournalHandler(env = process.env, connect = connectJournal) {
           !timingSafeEqual(Buffer.from(digest(body.key), 'hex'), Buffer.from(keyHash, 'hex'))) return fail(401, 'bad_key');
         const token = randomBytes(32).toString('base64url');
         await store.start(sessionKey(token));
+        if (body.remember === true) setSessionCookie(res, token);
+        else if (remembered) setSessionCookie(res, '');
         return send(200, { token });
       }
-      const token = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization || '')?.[1];
+      const token = req.headers.authorization
+        ? /^Bearer ([A-Za-z0-9_-]{43})$/.exec(req.headers.authorization)?.[1] : remembered;
       if (!token) return fail(401, 'expired');
       const store = await connect(url);
       const session = sessionKey(token);
       if (action === 'logout') {
         await store.end(session);
+        setSessionCookie(res, '');
         return send(200, { ok: true });
       }
       if (!await store.active(session)) return fail(401, 'expired');
@@ -103,18 +124,36 @@ function createJournalHandler(env = process.env, connect = connectJournal) {
       }
       const text = typeof body.text === 'string' ? body.text.trim() : '';
       if (action !== 'delete' && (!kinds.includes(kind) || !text || text.length > 3000)) return fail(400, 'content');
+      const previous = creating ? null : await store.find(id);
+      if (!creating && !previous) return fail(404, 'missing');
+      if (previous && previous.version !== version) return fail(409, 'conflict');
+      const priorImages = previous?.images || [];
+      const prepared = action === 'delete' ? [] : prepareImages(text, body.images ?? priorImages, priorImages);
+      if (!prepared) return fail(400, 'image');
+      const saved = await saveImages(media, prepared);
+      if (!saved) return fail(503, 'upload');
       const now = Date.now();
       const item = {
         id: creating ? now + '-' + randomBytes(12).toString('hex') : id,
         createdAt: creating ? now : Number(id.split('-')[0]),
         updatedAt: now,
         version: creating ? 1 : version + 1,
+        ...(saved.images.length ? { images: saved.images } : {}),
+        ...(body.format === 'math' ? { format: 'math' } : {}),
         kind,
         text
       };
       const result = await store.write(action, item, creating ? requestId : id);
-      if (result === 'missing') return fail(404, result);
-      if (result === 'conflict') return fail(409, result);
+      // On duplicate publishes Redis returns the original item. Drop only the
+      // newly uploaded copies. A network timeout has an unknown commit outcome.
+      if (result === 'missing' || result === 'conflict' || (creating && result.id !== item.id)) {
+        await removeImages(media, saved.uploaded);
+        if (result === 'missing') return fail(404, result);
+        if (result === 'conflict') return fail(409, result);
+      } else if (priorImages.length) {
+        const kept = new Set(saved.images.map(row => row.url));
+        await removeImages(media, priorImages.map(row => row.url).filter(url => !kept.has(url)));
+      }
       return send(creating ? 201 : 200, result === 'deleted' ? { ok: true } : { item: result });
     } catch (error) {
       if (production) console.error('journal.unavailable', failureType(error));

@@ -41,6 +41,10 @@ return encoded
 
 function journalStore(client) {
   return {
+    async find(id) {
+      const row = await client.hGet(entries, id);
+      return row && JSON.parse(row);
+    },
     async page(kind, cursor, limit) {
       const result = await client.eval(readPage, {
         keys: [entries, prefix + kind],

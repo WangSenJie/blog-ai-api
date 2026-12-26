@@ -27,6 +27,7 @@
     "eval:phase11:production": "node evals/phase11-production-run.js"
   },
   "dependencies": {
+    "@vercel/blob": "^3.0.1",
     "redis": "5.8.2"
   }
 }

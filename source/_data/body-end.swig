@@ -60,6 +60,39 @@ window.__BLOG_AI_CONFIG__ = window.__BLOG_AI_CONFIG__ || {
   memoryTimeoutMs: 5000
 };
 </script>
-<script src="/js/blog-ai-retrieval.js"></script>
-<script src="/js/blog-ai-agent.js"></script>
-<script src="/js/category-explorer.js"></script>
+<template id="guide-scripts">
+  <script src="/js/blog-ai-retrieval.js"></script>
+  <script src="/js/blog-ai-agent.js"></script>
+</template>
+<script>
+(() => {
+  const scripts = document.querySelector('#guide-scripts').content.querySelectorAll('script');
+  const button = document.querySelector('#blog-ai-agent-root button');
+  if (!button) return;
+  const load = src => new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = src;
+    script.onload = resolve;
+    script.onerror = reject;
+    document.head.appendChild(script);
+  });
+  button.onclick = async () => {
+    button.disabled = true;
+    button.querySelector('span').textContent = '加载中…';
+    try {
+      for (const source of scripts) {
+        if (source.dataset.loaded) continue;
+        await load(source.getAttribute('src'));
+        source.dataset.loaded = 'true';
+      }
+      const toggle = document.querySelector('#blog-ai-agent-root button');
+      if (toggle === button) throw new Error();
+      toggle.click();
+    } catch {
+      button.disabled = false;
+      button.querySelector('span').textContent = '重试向导';
+    }
+  };
+})();
+</script>
+{% if page.type == 'categories' %}<script src="/js/category-explorer.js"></script>{% endif %}

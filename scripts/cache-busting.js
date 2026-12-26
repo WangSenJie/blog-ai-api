@@ -70,7 +70,8 @@ hexo.extend.filter.register('after_generate', async () => {
       const version = assetRoute ? await getFileVersion(assetRoute) : null;
       if (!version) continue;
 
-      updated = updated.replace(assetUrl, appendVersion(assetUrl, version));
+      // Match the whole attribute so a preload and its script get identical URLs.
+      updated = updated.replace(match[0], match[0].replace(assetUrl, appendVersion(assetUrl, version)));
     }
 
     if (updated !== original) {

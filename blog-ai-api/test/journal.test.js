@@ -109,3 +109,68 @@ test('Redis journal paging, idempotency, reclassification, stale edits and delet
   assert.equal((await send(edit, token)).status, 404);
   assert.equal((await send()).data.items.length, 0);
 });
+
+test('remembered sessions use an HttpOnly cookie and remain revocable', async () => {
+  const sessions = new Set();
+  const send = api(createJournalHandler(env, async () => ({
+    allowLogin: () => true, page: () => ({ items: [], next: null }),
+    start: id => sessions.add(id), end: id => sessions.delete(id), active: id => sessions.has(id)
+  })));
+  const { headers } = await send({ action: 'login', key, remember: true });
+  const setCookie = headers['Set-Cookie'];
+  for (const attr of ['Secure', 'HttpOnly', 'Partitioned', 'SameSite=None', 'Max-Age=28800']) {
+    assert.ok(setCookie.includes(attr));
+  }
+  const cookie = setCookie.split(';')[0];
+  const saved = { headers: { origin, cookie, 'content-type': 'application/json' } };
+  assert.equal((await send(null, '', saved)).data.author, true);
+  assert.equal((await send(null, '', { headers: { cookie } })).data.author, false);
+  assert.equal((await send({ action: 'logout' }, '', saved)).status, 200);
+  assert.equal((await send(null, '', saved)).data.author, false);
+  assert.equal((await send({ action: 'publish' }, '', saved)).status, 401);
+});
+
+test('image posts authenticate before upload, never store bytes and clean up replacements', async () => {
+  let saved;
+  let serial = 0;
+  const files = new Set();
+  const media = {
+    async upload() {
+      const url = 'https://example.public.blob.vercel-storage.com/journal/' + ++serial + '.jpg';
+      files.add(url);
+      return url;
+    },
+    async remove(urls) { urls.forEach(url => files.delete(url)); }
+  };
+  const store = {
+    active: () => true, find: () => saved,
+    write(action, item) {
+      if (action === 'delete') return 'deleted';
+      if (saved && action === 'publish') return saved;
+      return saved = item;
+    }
+  };
+  const send = api(createJournalHandler(env, async () => store, media));
+  const token = randomBytes(32).toString('base64url');
+  const image = { slot: 1, width: 60, height: 90, data: Buffer.from('ffd8ffe0' + '00'.repeat(22) + 'ffd9', 'hex').toString('base64') };
+  const body = { action: 'publish', requestId: 'c'.repeat(32), text: '【图片1】 $x^2$', images: [image], kind: 'life', format: 'math' };
+  assert.equal((await send(body)).status, 401);
+  for (const invalid of [{ ...image, data: 'bad' }, { ...image, width: 8000 }, { ...image, url: 'https://example.org' }]) {
+    assert.equal((await send({ ...body, images: [invalid] }, token)).status, 400);
+  }
+  assert.equal(serial, 0);
+  const { data: { item } } = await send(body, token);
+  assert.equal(item.format, 'math');
+  assert.ok(files.has(item.images[0].url));
+  assert.equal(item.images[0].data, undefined);
+  await send(body, token);
+  assert.equal(files.size, 1);
+  const edit = { ...item, action: 'edit' };
+  assert.equal((await send({ ...edit, images: [{ slot: 1, url: 'https://example.org' }] }, token)).status, 400);
+  assert.equal((await send(edit, token)).status, 200);
+  assert.equal((await send({ ...edit, version: 2, images: [image] }, token)).status, 200);
+  assert.equal(files.size, 1);
+  assert.ok(!files.has(item.images[0].url));
+  assert.equal((await send({ ...saved, action: 'delete' }, token)).status, 200);
+  assert.equal(files.size, 0);
+});
