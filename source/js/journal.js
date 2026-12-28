@@ -16,6 +16,8 @@
   const empty = $('#journal-empty');
   const more = $('#journal-more');
   const filters = $('.journal-filters');
+  const privateFilter = filters.querySelector('[data-kind=private]');
+  const audience = $('#journal-visibility');
   const preview = $('#journal-preview');
   const previewToggle = $('#journal-preview-toggle');
   const files = $('#journal-files');
@@ -23,7 +25,7 @@
   const symbols = $('#journal-symbols');
   const viewer = $('#journal-viewer');
   const editorAlert = editor.querySelector('[role=alert]');
-  const labels = { life: '日常', thought: '想法' };
+  const labels = { life: '日常', thought: '想法', private: '私密' };
   const messages = {
     bad_key: '密钥不正确，请重新输入。',
     slow_down: '尝试次数过多，请稍等一分钟再登录。',
@@ -34,6 +36,7 @@
     image: '图片无效，请重新选择图片。',
     size: '内容过大，请减少图片数量。',
     upload: '图片上传未完成，内容仍在，请重试。',
+    visibility: '请选择可见范围。',
     unconfigured: '随记暂未开放，请稍后再来。',
     unavailable: '暂时无法连接随记服务，请稍后再试。'
   };
@@ -45,11 +48,14 @@
   let token = '';
   let author = false;
   let authRevision = 0;
+  let expiryTimer;
   let images = [];
   let processing = false;
   let items = [];
   let formulaLibrary;
   let firstPage = window.__journalFirstPage;
+  delete window.__journalFirstPage;
+  const channel = window.BroadcastChannel && new BroadcastChannel('dmh-journal');
   let filter = 'all';
   let cursor = null;
   let revision = 0;
@@ -58,15 +64,14 @@
   let saving = false;
 
   async function request(params = '', body) {
+    const state = authRevision;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), body?.images?.length ? 45000 : 10000);
     try {
       const headers = {};
-      if (body) {
-        headers['Content-Type'] = 'application/json';
-        if (token) headers.Authorization = 'Bearer ' + token;
-      }
-      const early = params === '?kind=all' && firstPage;
+      if (body) headers['Content-Type'] = 'application/json';
+      if (token) headers.Authorization = 'Bearer ' + token;
+      const early = params === '?kind=all&view=timeline' && firstPage;
       if (early) firstPage = null;
       const response = await (early || fetch(window.__journalUrl + params, {
         method: body ? 'POST' : 'GET', headers, body: JSON.stringify(body),
@@ -77,9 +82,8 @@
       return data;
     } catch (error) {
       const code = Object.hasOwn(messages, error.message) ? error.message : 'unavailable';
-      if (code === 'expired') {
-        session('');
-        showLogin();
+      if (code === 'expired' && state === authRevision) {
+        expire();
       }
       throw new Error(messages[code]);
     } finally {
@@ -89,11 +93,35 @@
 
   function session(value, restored = false) {
     authRevision++;
+    clearTimeout(expiryTimer);
     token = value;
     author = !!value || restored;
     login.hidden = author;
-    backup.hidden = logout.hidden = compose.hidden = !author;
+    backup.hidden = logout.hidden = compose.hidden = privateFilter.hidden = !author;
     feed.querySelectorAll('.journal-actions').forEach(group => { group.hidden = !author; });
+  }
+
+  function leave(preserveDraft = false) {
+    session('');
+    firstPage = null;
+    viewer.close();
+    viewer.querySelector('img').removeAttribute('src');
+    if (preserveDraft) editor.hidden = true;
+    else {
+      editor.close();
+      clearEditor();
+    }
+    select('all');
+  }
+
+  function expire() {
+    if (!author) return;
+    const resume = editor.open;
+    leave(resume);
+    if (resume) {
+      showLogin();
+      auth.querySelector('[role=alert]').textContent = '登录已过期。重新登录可继续写，取消将丢弃草稿。';
+    }
   }
 
   function element(tag, text, className) {
@@ -109,6 +137,14 @@
     const stamp = element('time', time.format(item.createdAt));
     stamp.dateTime = new Date(item.createdAt).toISOString();
     meta.append(element('span', labels[item.kind], 'journal-' + item.kind), stamp);
+    if (item.visibility === 'private') {
+      const badge = element('span', '仅自己可见', 'journal-private');
+      const lock = $('.journal-audience svg').cloneNode(true);
+      lock.querySelector('#journal-globe').remove();
+      lock.firstElementChild.removeAttribute('id');
+      badge.prepend(lock);
+      meta.append(badge);
+    }
     if (item.version > 1) meta.append(element('small', '已编辑'));
     const actions = element('div', '', 'journal-actions');
     const edit = element('button', '编辑');
@@ -134,14 +170,11 @@
     return article;
   }
 
-  const cacheKey = kind => 'dmh-journal-v2:' + kind;
-  function cachePage() {
-    try {
-      localStorage.setItem(cacheKey(filter), JSON.stringify({
-        expires: Date.now() + 3600000, items: items.slice(0, 20), next: items.length > 20 ? items[19].id : cursor
-      }));
-    } catch { /* Browsers may disable storage. */ }
-  }
+  // A previously public entry can become private. Retire the old offline
+  // snapshots and only display freshly authorized data.
+  try {
+    for (const kind of ['all', 'life', 'thought']) localStorage.removeItem('dmh-journal-v2:' + kind);
+  } catch { /* Storage may be disabled. */ }
 
   function displayPage(page, append = false) {
     items = append ? items.concat(page.items) : page.items;
@@ -161,12 +194,12 @@
   }
 
   function updateItem(item, deleted = false) {
+    if (!author) return;
     ++revision;
-    try {
-      for (const kind of ['all', 'life', 'thought']) localStorage.removeItem(cacheKey(kind));
-    } catch { /* Storage is optional. */ }
-    if (!deleted && filter !== 'all' && filter !== item.kind) {
-      select(item.kind, item);
+    channel?.postMessage('updated');
+    const matches = filter === 'all' || filter === item.kind || (filter === 'private' && item.visibility === 'private');
+    if (!deleted && !matches) {
+      select('all', item);
       return;
     }
     const index = items.findIndex(row => row.id === item.id);
@@ -181,24 +214,19 @@
       feed.children[index].replaceWith(entry(item));
     }
     showControls();
-    cachePage();
     if (!items.length && cursor) load(cursor);
     if (!deleted && index < 0) window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  async function load(before = null, pending = null) {
+  async function load(before = null, pending = null, refresh = false) {
     const current = ++revision;
     const loginState = authRevision;
-    const query = new URLSearchParams({ kind: filter });
+    const query = new URLSearchParams({
+      kind: filter === 'private' ? 'all' : filter,
+      view: filter === 'private' ? 'private' : author ? 'author' : 'timeline'
+    });
     if (before) query.set('before', before);
-    else {
-      let cached;
-      try {
-        const page = JSON.parse(localStorage.getItem(cacheKey(filter)));
-        if (page?.expires > Date.now() && Array.isArray(page.items)) cached = page;
-      } catch { /* Start without a cache. */ }
-      displayPage(cached || { items: pending ? [pending] : [], next: null });
-    }
+    else if (!refresh) displayPage({ items: pending ? [pending] : [], next: null });
     more.hidden = true;
     if (!items.length) {
       empty.hidden = true;
@@ -206,17 +234,21 @@
     }
     try {
       const page = await request('?' + query);
-      if (current !== revision) return;
-      if (loginState === authRevision && !token) session('', page.author === true);
+      if (current !== revision || loginState !== authRevision) return;
+      if (author && !page.author) return leave();
+      if (!author && page.author) session('', true);
+      if (author && page.sessionMs > 0) {
+        clearTimeout(expiryTimer);
+        expiryTimer = setTimeout(expire, page.sessionMs);
+      }
       if (before || JSON.stringify(items) !== JSON.stringify(page.items)) displayPage(page, !!before);
       else {
         cursor = page.next;
         showControls();
       }
-      cachePage();
     } catch (error) {
       if (current !== revision) return;
-      notice.textContent = items.length && !before ? '正在显示上次保存的列表，暂时无法更新。' : error.message;
+      notice.textContent = error.message;
       cursor = before;
       more.textContent = '重新加载';
       more.hidden = false;
@@ -237,7 +269,13 @@
   }
 
   login.onclick = showLogin;
-  auth.onclose = () => { password.value = ''; };
+  auth.onclose = () => {
+    password.value = '';
+    if (editor.hidden) {
+      if (!author) editor.close();
+      editor.hidden = false;
+    }
+  };
   auth.onsubmit = async event => {
     event.preventDefault();
     const submit = auth.querySelector('.journal-primary');
@@ -248,7 +286,9 @@
       const data = await request('', { action: 'login', key: password.value.trim(), remember: $('#journal-remember').checked });
       if (!auth.open) return;
       session(data.token);
+      expiryTimer = setTimeout(expire, 8 * 3600000);
       auth.close();
+      load(null, null, true);
       editorAlert.textContent = '';
     } catch (error) {
       auth.querySelector('[role=alert]').textContent = error.message;
@@ -261,8 +301,8 @@
     logout.disabled = true;
     try {
       await request('', { action: 'logout' });
-      session('');
-      notice.textContent = '已退出写作。';
+      channel?.postMessage('logout');
+      leave();
     } catch (error) {
       notice.textContent = error.message;
     } finally {
@@ -303,15 +343,52 @@
     return target;
   }
 
-  function picture(row, local) {
-    const source = local && row.data ? 'data:image/jpeg;base64,' + row.data : row.url;
-    if (!row.data && !/^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\/journal\/[a-z0-9-]+\.jpg$/i.test(source)) return null;
-    if (row.data && !local) return null;
+  const mediaPath = /^\?image=\d{13}-[0-9a-f]{24}&slot=[1-6]&version=\d+$/;
+
+  async function photoData(path) {
+    if (!author || !mediaPath.test(path)) throw Error(messages.expired);
+    const response = await fetch(window.__journalUrl + path, {
+      credentials: 'include', cache: 'no-store', redirect: 'error',
+      headers: token ? { Authorization: 'Bearer ' + token } : {}
+    });
+    if (!response.ok || response.headers.get('Content-Type') !== 'image/jpeg') throw Error('无法读取图片，请刷新后重试。');
+    const blob = await response.blob();
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(Error('无法读取图片。'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  const lazyPhotos = new IntersectionObserver(entries => {
+    for (const { isIntersecting, target } of entries) {
+      if (!target.isConnected) lazyPhotos.unobserve(target);
+      else if (isIntersecting) {
+        lazyPhotos.unobserve(target);
+        const state = authRevision;
+        photoData(target.dataset.photo).then(data => {
+          if (target.isConnected && state === authRevision) target.src = data;
+        }).catch(() => { target.alt = '图片加载失败，请刷新后重试'; });
+      }
+    }
+  }, { rootMargin: '350px' });
+
+  function picture(row, local, restricted = false) {
     const img = new Image(row.width, row.height);
     img.alt = '随记图片 ' + row.slot;
     img.loading = local ? 'eager' : 'lazy';
     img.decoding = 'async';
-    img.src = source;
+    if (row.data && local) img.src = 'data:image/jpeg;base64,' + row.data;
+    else if (mediaPath.test(row.url)) {
+      if (!restricted) img.src = window.__journalUrl + row.url;
+      else {
+        img.dataset.photo = row.url;
+        lazyPhotos.observe(img);
+      }
+    } else if (/^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\/journal\/[a-z0-9-]+\.jpg$/i.test(row.url)) {
+      img.src = row.url;
+    } else return null;
     return img;
   }
 
@@ -324,12 +401,13 @@
       let node;
       if (slot) {
         const row = item.images?.find(row => row.slot === Number(slot));
-        const img = row && picture(row, local);
+        const img = row && picture(row, local, item.visibility === 'private');
         if (!img) continue;
         node = element('button', '', 'journal-photo');
         node.type = 'button';
         node.append(img);
         node.onclick = () => {
+          if (!img.src) return;
           viewer.querySelector('img').src = img.src;
           viewer.showModal();
         };
@@ -394,7 +472,7 @@
         showThumbs();
         count();
       };
-      thumb.append(picture(row, true), element('span', '图 ' + row.slot), remove);
+      thumb.append(picture(row, true, editing?.visibility === 'private'), element('span', '图 ' + row.slot), remove);
       thumbs.append(thumb);
     }
   }
@@ -487,7 +565,7 @@
     previewToggle.textContent = show ? '继续写' : '预览';
     previewToggle.setAttribute('aria-pressed', String(show));
     preview.replaceChildren();
-    if (show) preview.append(renderBody({ text: draft.value || '还没写下内容。', images, format: 'math' }, true));
+    if (show) preview.append(renderBody({ text: draft.value || '还没写下内容。', images, format: 'math', visibility: editing?.visibility }, true));
     showThumbs();
     count();
   }
@@ -497,9 +575,13 @@
   };
 
   function count() {
+    const restricted = audience.value === 'private';
+    audience.disabled = saving || processing;
+    audience.parentElement.classList.toggle('is-public', !restricted);
     $('output').textContent = draft.value.length + ' / 3000';
     save.disabled = saving || processing || !draft.value.trim();
-    save.textContent = processing ? '处理图片…' : saving ? '正在保存…' : editing ? '保存修改' : '公开发布';
+    const unchanged = editing && (editing.visibility || 'public') === audience.value;
+    save.textContent = processing ? '处理图片…' : saving ? '正在保存…' : unchanged ? '保存修改' : restricted ? '私密保存' : '公开发布';
     draft.readOnly = saving || processing;
     $('#journal-image').disabled = $('#journal-formula').disabled = saving || processing || !preview.hidden;
     previewToggle.disabled = saving || processing;
@@ -508,6 +590,7 @@
 
   function openEditor(item) {
     editing = item;
+    audience.value = item ? (item.visibility || 'public') : 'private';
     images = Array.from(item?.images || []);
     requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
     $('#journal-editor-title').textContent = item ? '编辑随记' : '写随记';
@@ -519,7 +602,8 @@
   }
 
   const changed = () => editor.open && (draft.value !== (editing?.text || '') ||
-    editing && editing.kind !== editor.querySelector('form').elements.kind.value);
+    editing && (editing.kind !== editor.querySelector('form').elements.kind.value ||
+      (editing.visibility || 'public') !== audience.value));
   window.addEventListener('beforeunload', event => {
     if (changed()) {
       event.preventDefault();
@@ -529,17 +613,20 @@
   editor.oncancel = event => {
     if (saving || processing || (changed() && !confirm('放弃未保存的内容？'))) event.preventDefault();
   };
-  editor.onclose = () => {
+  function clearEditor() {
+    editing = null;
     images = [];
     preview.replaceChildren();
     thumbs.replaceChildren();
     draft.value = '';
-  };
+  }
+  editor.onclose = clearEditor;
   editor.querySelector('[data-cancel]').onclick = () => {
     if (editor.dispatchEvent(new Event('cancel', { cancelable: true }))) editor.close();
   };
   auth.querySelector('[data-cancel]').onclick = () => auth.close();
   draft.oninput = count;
+  audience.onchange = count;
   editor.onsubmit = async event => {
     event.preventDefault();
     if (saving || processing || !draft.value.trim()) return;
@@ -549,7 +636,13 @@
       return;
     }
     const kind = event.target.elements.kind.value;
-    const operation = editing ? { action: 'edit', id: editing.id, version: editing.version } : { action: 'publish', requestId };
+    const visibility = audience.value;
+    if (editing && editing.visibility === 'private' && visibility === 'public' &&
+        !confirm('公开后，所有人都能看到这条随记和图片。确定公开发布？')) return;
+    if (editing && editing.visibility !== 'private' && visibility === 'private' &&
+        !confirm('改为仅自己可见？已被他人保存的内容无法收回。')) return;
+    const operation = editing ? { action: 'update', id: editing.id, version: editing.version } : { action: 'create', requestId };
+    const state = authRevision;
     saving = true;
     draft.readOnly = true;
     for (const input of event.target.elements.kind) input.disabled = true;
@@ -557,9 +650,10 @@
     const alert = editor.querySelector('[role=alert]');
     alert.textContent = '';
     try {
-      const { item } = await request('', { ...operation, kind, text: draft.value, images, format: 'math' });
-      if (item.text !== draft.value.trim() || item.kind !== kind) {
-        alert.textContent = '上一版已发布。请复制当前文字，再打开已发布的随记进行编辑。';
+      const { item } = await request('', { ...operation, kind, text: draft.value, images, format: 'math', visibility });
+      if (state !== authRevision) return;
+      if (item.text !== draft.value.trim() || item.kind !== kind || item.visibility !== visibility) {
+        alert.textContent = '上一版已保存。请复制当前文字，再打开已保存的随记进行编辑。';
         await load();
         return;
       }
@@ -578,13 +672,22 @@
 
   compose.onclick = () => openEditor();
   backup.onclick = async () => {
+    if (!confirm('备份包含私密随记及图片，请妥善保存。继续导出？')) return;
+    const state = authRevision;
     backup.disabled = true;
     notice.textContent = '正在整理全部随记…';
     try {
       const items = [];
       let next = null;
       do {
-        const page = await request(next ? '?before=' + encodeURIComponent(next) : '');
+        const page = await request('?view=author' + (next ? '&before=' + encodeURIComponent(next) : ''));
+        if (state !== authRevision || !page.author) return;
+        for (const row of page.items) {
+          for (const image of row.images || []) {
+            if (mediaPath.test(image.url)) image.url = await photoData(image.url);
+            if (state !== authRevision) return;
+          }
+        }
         items.push(...page.items);
         next = page.next;
       } while (next);
@@ -608,6 +711,31 @@
   };
   more.onclick = () => load(cursor);
   for (const button of filters.children) button.onclick = () => select(button.dataset.kind);
+  if (channel) channel.onmessage = event => {
+    if (event.data === 'logout' && author) leave();
+    else if (event.data === 'updated') {
+      viewer.close();
+      load();
+    }
+  };
+  // Remove the feed from history snapshots before the browser freezes it.
+  window.addEventListener('pagehide', () => {
+    ++revision;
+    ++authRevision;
+    clearTimeout(expiryTimer);
+    firstPage = null;
+    lazyPhotos.disconnect();
+    viewer.close();
+    viewer.querySelector('img').removeAttribute('src');
+    editor.close();
+    clearEditor();
+    auth.close();
+    password.value = '';
+    displayPage({ items: [], next: null });
+  });
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) load();
+  });
   session('');
   load();
 })();

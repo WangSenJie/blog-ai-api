@@ -6,7 +6,7 @@
       window.__journalUrl = 'https://blog-ai-api.vercel.app/api/journal';
       const earlyRequest = new AbortController();
       const deadline = setTimeout(() => earlyRequest.abort(), 10000);
-      window.__journalFirstPage = fetch(window.__journalUrl + '?kind=all', {
+      window.__journalFirstPage = fetch(window.__journalUrl + '?kind=all&view=timeline', {
         credentials: 'include', redirect: 'error', signal: earlyRequest.signal
       }).catch(() => null).finally(() => clearTimeout(deadline));
     </script>

@@ -3,23 +3,38 @@
 const { randomUUID } = require('node:crypto');
 const maxBytes = 480 * 1024;
 const maxImages = 6;
+const legacy = /^https:\/\/[a-z0-9-]+\.public\.blob\.vercel-storage\.com\/journal\/[a-z0-9-]+\.jpg$/i;
+const protectedImage = /^https:\/\/[a-z0-9-]+\.private\.blob\.vercel-storage\.com\/journal\/[a-z0-9-]+\.jpg$/i;
 
 function blobStorage(env) {
-  const token = env.BLOB_READ_WRITE_TOKEN;
+  const token = env.JOURNAL_MEDIA_READ_WRITE_TOKEN;
   return {
     async upload(bytes) {
       if (!token) throw Error('No media storage');
       const { put } = require('@vercel/blob');
       const result = await put('journal/' + randomUUID() + '.jpg', bytes, {
-        access: 'public', token, contentType: 'image/jpeg', cacheControlMaxAge: 3600
+        access: 'private', token, contentType: 'image/jpeg'
       });
+      if (!protectedImage.test(result.url)) throw Error('Invalid store');
       return result.url;
     },
+    async read(url) {
+      const old = legacy.test(url);
+      const credential = old ? env.BLOB_READ_WRITE_TOKEN : token;
+      if (!credential || (!old && !protectedImage.test(url))) throw Error('Invalid media');
+      const { get } = require('@vercel/blob');
+      const result = await get(url, { access: old ? 'public' : 'private', token: credential });
+      if (result?.statusCode !== 200 || result.blob.size > maxBytes) throw Error('Missing media');
+      return Buffer.from(await new Response(result.stream).arrayBuffer());
+    },
     async remove(urls) {
-      if (!urls.length) return;
-      if (!token) throw Error('No media storage');
       const { del } = require('@vercel/blob');
-      await del(urls, { token });
+      for (const [pattern, credential] of [[protectedImage, token], [legacy, env.BLOB_READ_WRITE_TOKEN]]) {
+        const group = urls.filter(url => pattern.test(url));
+        if (!group.length) continue;
+        if (!credential) throw Error('No media storage');
+        await del(group, { token: credential });
+      }
     }
   };
 }
@@ -60,12 +75,29 @@ async function removeImages(storage, urls) {
   }
 }
 
-async function saveImages(storage, prepared) {
+// Even public photos use the private store. A revision-specific API URL
+// allows access to be revoked on edit, without copying the photo again.
+function clientItem(item) {
+  if (!item.images) return item;
+  const images = item.images.map(row => legacy.test(row.url) ? row : {
+    ...row, url: '?image=' + item.id + '&slot=' + row.slot + '&version=' + item.version
+  });
+  return { ...item, images };
+}
+
+async function saveImages(storage, prepared, previous) {
   const uploaded = [];
   const rows = await Promise.allSettled(prepared.map(async ({ bytes, ...row }) => {
-    if (!bytes) return row;
+    if (!bytes) {
+      // prepareImages has verified this reference against the client view.
+      const prior = previous.images.find(image => image.slot === row.slot);
+      if (protectedImage.test(prior.url)) return prior;
+      if (!legacy.test(prior.url)) throw Error('Unknown image');
+      bytes = await storage.read(prior.url);
+    }
     const url = await storage.upload(bytes);
     uploaded.push(url);
+    if (!protectedImage.test(url)) throw Error('Invalid image');
     return { ...row, url };
   }));
   if (rows.some(row => row.status === 'rejected')) {
@@ -75,4 +107,4 @@ async function saveImages(storage, prepared) {
   return { images: rows.map(row => row.value), uploaded };
 }
 
-module.exports = { blobStorage, prepareImages, saveImages, removeImages };
+module.exports = { blobStorage, clientItem, prepareImages, saveImages, removeImages };

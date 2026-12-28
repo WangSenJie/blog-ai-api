@@ -7,17 +7,24 @@
   <div class="journal-head">
     <h1>随记</h1>
     <div class="journal-actions">
-      <button id="journal-login" hidden>作者登录</button>
       <button id="journal-export" aria-label="导出全部随记" hidden>导出</button>
       <button id="journal-logout" hidden>退出</button>
       <button id="journal-new" class="journal-primary" hidden>写随记</button>
     </div>
   </div>
   <p class="journal-intro">{{ page.description }}</p>
-  <div class="journal-filters" role="group" aria-label="按类型浏览">
-    <button data-kind="all" aria-pressed="true">全部</button>
-    <button data-kind="life" aria-pressed="false">日常</button>
-    <button data-kind="thought" aria-pressed="false">想法</button>
+  <div class="journal-nav">
+    <div class="journal-filters" role="group" aria-label="筛选随记">
+      <button data-kind="all" aria-pressed="true">全部</button>
+      <button data-kind="life" aria-pressed="false">日常</button>
+      <button data-kind="thought" aria-pressed="false">想法</button>
+      <button data-kind="private" aria-pressed="false" hidden>私密</button>
+    </div>
+    <button id="journal-login" type="button" aria-label="作者登录" title="作者登录" aria-haspopup="dialog" hidden>
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="m15.5 5.5 3 3M4 20l4.3-1 12-12a2.12 2.12 0 0 0-3-3l-12 12L4 20ZM13 20h7"/>
+      </svg>
+    </button>
   </div>
   <p id="journal-notice" role="status"></p>
   <div id="journal-feed"></div>
@@ -78,11 +85,22 @@
       <textarea aria-label="随记正文" rows="7" maxlength="3000" placeholder="今天想记下什么？" required autofocus></textarea>
       <div id="journal-preview" aria-label="随记预览" hidden></div>
       <div id="journal-thumbs" hidden></div>
-      <div class="journal-counter"><span>发布后所有人可见</span><output></output></div>
+      <div class="journal-counter"><output></output></div>
       <p role="alert"></p>
       <div class="journal-actions">
+        <label class="journal-audience">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <g id="journal-lock"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/></g>
+            <g id="journal-globe"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></g>
+          </svg>
+          <select id="journal-visibility" aria-label="可见范围">
+            <option value="private">仅自己可见</option>
+            <option value="public">公开</option>
+          </select>
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg>
+        </label>
         <button type="button" data-cancel>取消</button>
-        <button class="journal-primary">公开发布</button>
+        <button class="journal-primary">私密保存</button>
       </div>
     </form>
   </dialog>
